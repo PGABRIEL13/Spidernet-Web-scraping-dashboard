@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Spidernet — Web Scraper Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #080c10; --panel: #0d1117; --surface: #161b22;
+      --border: #21262d; --accent: #58a6ff; --green: #3fb950;
+      --yellow: #d29922; --red: #f85149; --purple: #bc8cff;
+      --text: #c9d1d9; --muted: #6e7681; --dim: #30363d;
+      --font: 'IBM Plex Mono', monospace; --ui: 'IBM Plex Sans', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--ui); min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* HEADER */
+    .header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 24px; }
+    .logo { font-family: var(--font); font-size: 1.1rem; font-weight: 600; color: var(--accent); }
+    .logo span { color: var(--muted); }
+    .header-badge { font-family: var(--font); font-size: .7rem; background: rgba(63,185,80,.12); color: var(--green); border: 1px solid rgba(63,185,80,.25); padding: 2px 8px; border-radius: 100px; }
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+    .status-pill { display: flex; align-items: center; gap: 6px; font-size: .8rem; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .status-dot.idle { background: var(--muted); }
+    .status-dot.running { background: var(--green); animation: blink .8s infinite; }
+    .status-dot.error { background: var(--red); }
+    @keyframes blink { 50%{opacity:.3} }
+
+    /* LAYOUT */
+    .workspace { display: flex; flex: 1; height: calc(100vh - 56px); overflow: hidden; }
+    .left-col { width: 360px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+    .right-col { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* SCRAPER FORM */
+    .form-panel { padding: 20px; border-bottom: 1px solid var(--border); }
+    .panel-title { font-family: var(--font); font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 16px; }
+    .form-group { margin-bottom: 12px; }
+    .form-label { font-size: .78rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; display: block; font-family: var(--font); }
+    .form-input { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-family: var(--font); font-size: .82rem; outline: none; transition: border-color .15s; }
+    .form-input:focus { border-color: var(--accent); }
+    .form-input::placeholder { color: var(--muted); }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .scrape-btn { width: 100%; background: var(--accent); color: var(--bg); border: none; padding: 10px; border-radius: 6px; font-family: var(--ui); font-weight: 700; font-size: .875rem; cursor: pointer; transition: opacity .15s; margin-top: 4px; }
+    .scrape-btn:hover { opacity: .88; }
+    .scrape-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* SELECTORS */
+    .selectors-panel { flex: 1; padding: 20px; overflow-y: auto; }
+    .selector-row { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; transition: border-color .15s; }
+    .selector-row:hover { border-color: var(--accent); }
+    .selector-row input[type=checkbox] { accent-color: var(--accent); }
+    .selector-name { font-family: var(--font); font-size: .8rem; color: var(--accent); flex: 1; }
+    .selector-css  { font-family: var(--font); font-size: .72rem; color: var(--muted); }
+
+    /* RESULTS TABLE */
+    .results-header { padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; }
+    .results-title { font-family: var(--font); font-size: .85rem; font-weight: 600; }
+    .results-count { font-family: var(--font); font-size: .75rem; background: rgba(88,166,255,.12); color: var(--accent); padding: 2px 8px; border-radius: 100px; }
+    .export-btns { margin-left: auto; display: flex; gap: 8px; }
+    .exp-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 5px 12px; border-radius: 5px; font-size: .75rem; cursor: pointer; font-family: var(--ui); transition: all .15s; }
+    .exp-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .table-wrap { flex: 1; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    thead th { position: sticky; top: 0; background: var(--surface); padding: 10px 16px; text-align: left; font-family: var(--font); font-size: .72rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
+    tbody tr:hover { background: rgba(88,166,255,.04); }
+    td { padding: 10px 16px; font-family: var(--font); font-size: .8rem; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    td.url { color: var(--accent); }
+    td.num { color: var(--purple); }
+    .td-tag { display: inline-block; background: rgba(63,185,80,.1); color: var(--green); border-radius: 4px; padding: 1px 6px; font-size: .7rem; }
+
+    /* LOG PANEL */
+    .log-panel { height: 160px; background: var(--bg); border-top: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+    .log-header { padding: 8px 16px; border-bottom: 1px solid var(--border); font-family: var(--font); font-size: .7rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+    .log-scroll { flex: 1; overflow-y: auto; padding: 8px 16px; }
+    .log-line { font-family: var(--font); font-size: .75rem; padding: 2px 0; display: flex; gap: 12px; }
+    .log-ts { color: var(--dim); }
+    .log-info  { color: var(--accent); }
+    .log-ok    { color: var(--green); }
+    .log-warn  { color: var(--yellow); }
+    .log-err   { color: var(--red); }
+
+    /* PROGRESS BAR */
+    .progress-bar { height: 3px; background: var(--border); width: 100%; }
+    .progress-fill { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">🕷 Spidernet<span>.io</span></div>
+  <div class="header-badge">v2.1 — Demo Mode</div>
+  <div class="header-right">
+    <div class="status-pill"><div class="status-dot idle" id="statusDot"></div><span id="statusText">Idle</span></div>
+  </div>
+</div>
+
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+<div class="workspace">
+
+  <!-- LEFT: CONFIG -->
+  <div class="left-col">
+    <div class="form-panel">
+      <div class="panel-title">⚙ Scraper Config</div>
+      <div class="form-group">
+        <label class="form-label">Target URL</label>
+        <input class="form-input" id="targetUrl" type="url" placeholder="https://example.com" value="https://quotes.toscrape.com">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Max Pages</label>
+          <input class="form-input" id="maxPages" type="number" value="3" min="1" max="20">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Delay (ms)</label>
+          <input class="form-input" id="delay" type="number" value="500" min="0">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">User Agent</label>
+        <input class="form-input" type="text" value="Mozilla/5.0 (compatible; Spidernet/2.1)">
+      </div>
+      <button class="scrape-btn" id="scrapeBtn" onclick="startScrape()">▶ Start Scraping</button>
+    </div>
+
+    <div class="selectors-panel">
+      <div class="panel-title">🎯 CSS Selectors</div>
+      <div class="selector-row"><input type="checkbox" checked><span class="selector-name">title</span><span class="selector-css">.text</span></div>
+      <div class="selector-row"><input type="checkbox" checked><span class="selector-name">author</span><span class="selector-css">.author</span></div>
+      <div class="selector-row"><input type="checkbox" checked><span class="selector-name">tags</span><span class="selector-css">.tag</span></div>
+      <div class="selector-row"><input type="checkbox"><span class="selector-name">rating</span><span class="selector-css">[itemprop=ratingValue]</span></div>
+      <div class="selector-row"><input type="checkbox"><span class="selector-name">image</span><span class="selector-css">.thumbnail img</span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: RESULTS -->
+  <div class="right-col">
+    <div class="results-header">
+      <span class="results-title">Extracted Data</span>
+      <span class="results-count" id="resultCount">0 records</span>
+      <div class="export-btns">
+        <button class="exp-btn" onclick="exportCSV()">⬇ CSV</button>
+        <button class="exp-btn" onclick="exportJSON()">⬇ JSON</button>
+        <button class="exp-btn" onclick="clearResults()">🗑 Clear</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Quote / Title</th>
+            <th>Author</th>
+            <th>Tags</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody">
+          <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:40px;font-family:var(--font)">No data yet. Configure and run a scrape.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="log-panel">
+      <div class="log-header">⬛ Console Log <span id="logCount" style="color:var(--accent)">0 lines</span></div>
+      <div class="log-scroll" id="logScroll"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const mockData = [
+  { quote: "The world as we have created it is a process of our thinking.", author: "Albert Einstein", tags: ["change","deep-thoughts"], source: "/page/1" },
+  { quote: "It is our choices, Harry, that show what we truly are.", author: "J.K. Rowling", tags: ["choices"], source: "/page/1" },
+  { quote: "There are only two ways to live your life.", author: "Albert Einstein", tags: ["live","miracle"], source: "/page/1" },
+  { quote: "The person, be it gentleman or lady, who has not pleasure in a good novel.", author: "Jane Austen", tags: ["aliteracy","books"], source: "/page/1" },
+  { quote: "Imperfection is beauty, madness is genius.", author: "Marilyn Monroe", tags: ["be-yourself","inspirational"], source: "/page/2" },
+  { quote: "Try not to become a man of success. Rather become a man of value.", author: "Albert Einstein", tags: ["adulthood","success"], source: "/page/2" },
+  { quote: "It is better to be hated for what you are than to be loved for what you are not.", author: "André Gide", tags: ["life","love"], source: "/page/2" },
+  { quote: "I have not failed. I've just found 10,000 ways that won't work.", author: "Thomas A. Edison", tags: ["edison","failure"], source: "/page/3" },
+  { quote: "A woman is like a tea bag; you never know how strong it is.", author: "Eleanor Roosevelt", tags: ["misattributed-eleanor"], source: "/page/3" },
+  { quote: "A day without sunshine is like, you know, night.", author: "Steve Martin", tags: ["humor","obvious"], source: "/page/3" },
+];
+
+let results = [];
+let logLines = 0;
+
+function log(msg, type='info') {
+  const now = new Date();
+  const ts = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  const div = document.createElement('div');
+  div.className = 'log-line';
+  div.innerHTML = `<span class="log-ts">${ts}</span><span class="log-${type}">${msg}</span>`;
+  const scroll = document.getElementById('logScroll');
+  scroll.appendChild(div);
+  scroll.scrollTop = scroll.scrollHeight;
+  logLines++;
+  document.getElementById('logCount').textContent = `${logLines} lines`;
+}
+
+function setStatus(s) {
+  const dot = document.getElementById('statusDot'), txt = document.getElementById('statusText');
+  dot.className = `status-dot ${s}`;
+  txt.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function setProgress(p) { document.getElementById('progressFill').style.width = p + '%'; }
+
+async function startScrape() {
+  const btn = document.getElementById('scrapeBtn');
+  btn.disabled = true; btn.textContent = '⏳ Scraping...';
+  results = []; setStatus('running');
+  log(`Starting scraper → ${document.getElementById('targetUrl').value}`, 'info');
+  log(`Config: ${document.getElementById('maxPages').value} pages, ${document.getElementById('delay').value}ms delay`, 'info');
+
+  const pages = parseInt(document.getElementById('maxPages').value);
+  const delay = parseInt(document.getElementById('delay').value);
+  const perPage = Math.ceil(mockData.length / pages);
+
+  for (let p = 0; p < pages; p++) {
+    await sleep(delay + Math.random() * 200);
+    const chunk = mockData.slice(p * perPage, (p+1) * perPage);
+    results.push(...chunk);
+    setProgress(((p+1)/pages)*100);
+    log(`Page ${p+1}/${pages} — extracted ${chunk.length} records`, 'ok');
+    renderTable();
+  }
+
+  log(`✓ Done! Total: ${results.length} records extracted.`, 'ok');
+  setStatus('idle'); btn.disabled = false; btn.textContent = '▶ Start Scraping';
+  setProgress(0);
+}
+
+function renderTable() {
+  document.getElementById('resultCount').textContent = `${results.length} records`;
+  const body = document.getElementById('resultsBody');
+  if (!results.length) {
+    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:40px;font-family:var(--font)">No data yet.</td></tr>';
+    return;
+  }
+  body.innerHTML = results.map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td title="${escHtml(r.quote)}">${escHtml(r.quote.substring(0,60))}…</td>
+      <td>${escHtml(r.author)}</td>
+      <td>${r.tags.slice(0,2).map(t=>`<span class="td-tag">${t}</span>`).join(' ')}</td>
+      <td class="url">${r.source}</td>
+    </tr>
+  `).join('');
+}
+
+function exportCSV() {
+  if (!results.length) return;
+  const header = 'Quote,Author,Tags,Source\n';
+  const rows = results.map(r => `"${r.quote.replace(/"/g,'""')}","${r.author}","${r.tags.join(';')}","${r.source}"`).join('\n');
+  download('spidernet-export.csv', header + rows, 'text/csv');
+  log('Exported → spidernet-export.csv', 'ok');
+}
+
+function exportJSON() {
+  if (!results.length) return;
+  download('spidernet-export.json', JSON.stringify(results, null, 2), 'application/json');
+  log('Exported → spidernet-export.json', 'ok');
+}
+
+function clearResults() {
+  results = []; renderTable();
+  log('Results cleared.', 'warn');
+}
+
+function download(name, content, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], {type}));
+  a.download = name; a.click();
+}
+
+function escHtml(s) { return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+log('Spidernet v2.1 initialized.', 'info');
+log('Configure your target URL and click Start Scraping.', 'info');
+</script>
+</body>
+</html>
